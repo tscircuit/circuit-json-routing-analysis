@@ -45,7 +45,9 @@ const getPcbComponentBounds = (element: CircuitElement): Bounds | null => {
     centerX === null ||
     centerY === null ||
     width === null ||
-    height === null
+    height === null ||
+    width < 0 ||
+    height < 0
   ) {
     return null
   }

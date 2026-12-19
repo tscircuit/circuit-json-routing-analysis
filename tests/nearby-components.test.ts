@@ -140,3 +140,23 @@ test("serializes non-negative distances and clear overlap information", () => {
   expect(text).not.toContain('name="Diagonal"')
   expect(text).not.toContain('name="Far"')
 })
+
+test("skips pcb_components with negative dimensions instead of building inverted bounds", () => {
+  const elements = [
+    ...createComponentElements({
+      name: "Valid",
+      center: { x: 2, y: 0 },
+      width: 1,
+      height: 1,
+    }),
+    ...createComponentElements({
+      name: "NegativeWidth",
+      center: { x: 0, y: 0 },
+      width: -2,
+      height: 1,
+    }),
+  ]
+
+  const nearby = getNearbyComponents(elements, regionBounds)
+  expect(nearby.map((component) => component.name)).toEqual(["Valid"])
+})

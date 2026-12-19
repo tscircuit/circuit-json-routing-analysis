@@ -23,14 +23,18 @@ type CircuitElement = {
 }
 
 const fmtNumber = (value: number): string => {
-  if (Number.isInteger(value)) return String(value)
-  return value
+  if (Number.isInteger(value)) return String(Object.is(value, -0) ? 0 : value)
+  const formatted = value
     .toFixed(3)
     .replace(/\.0+$/, "")
     .replace(/(\.\d*?)0+$/, "$1")
+  return formatted === "-0" ? "0" : formatted
 }
 
-const fmtMm = (value: number): string => `${value.toFixed(1)}mm`
+const fmtMm = (value: number): string => {
+  const formatted = value.toFixed(1)
+  return `${formatted === "-0.0" ? "0.0" : formatted}mm`
+}
 
 const fmtMeasurementMm = (value: number): string => `${fmtNumber(value)}mm`
 
@@ -70,7 +74,7 @@ const getCongestionMetrics = (
       if (portPoint.connectionName) {
         connectionNames.add(portPoint.connectionName)
       }
-      const netName = portPoint.rootConnectionName ?? portPoint.connectionName
+      const netName = portPoint.rootConnectionName || portPoint.connectionName
       if (netName) netNames.add(netName)
     }
   }
@@ -101,8 +105,19 @@ const compareCongestedRegions = (
   a.bounds.maxX - b.bounds.maxX ||
   a.bounds.maxY - b.bounds.maxY
 
+const isValidNode = (node: RoutingCapacityNode): boolean =>
+  Number.isFinite(node.center?.x) &&
+  Number.isFinite(node.center?.y) &&
+  Number.isFinite(node.width) &&
+  Number.isFinite(node.height) &&
+  node.width > 0 &&
+  node.height > 0
+
 const getNodeDensity = (node: RoutingCapacityNode): number => {
-  const layerCount = Math.max(node.availableZ?.length ?? 1, 1)
+  const layerCount = Math.max(
+    node.availableZ ? new Set(node.availableZ).size : 1,
+    1,
+  )
   const area = Math.max(node.width * node.height, 0.001)
   return node.portPoints.length / (area * layerCount)
 }
@@ -189,19 +204,21 @@ export const analyzeGlobalCapacityNodes = (
   nodes: RoutingCapacityNode[],
   circuitJson?: CircuitJson,
 ): AnalyzeRoutingResult => {
-  const maxDensity = nodes.reduce(
+  const validNodes = nodes.filter(isValidNode)
+
+  const maxDensity = validNodes.reduce(
     (currentMaxDensity, node) =>
       Math.max(currentMaxDensity, getNodeDensity(node)),
     0,
   )
 
-  const maxPortPointCount = nodes.reduce(
+  const maxPortPointCount = validNodes.reduce(
     (currentMaxPortPointCount, node) =>
       Math.max(currentMaxPortPointCount, node.portPoints.length),
     0,
   )
 
-  const candidates = nodes
+  const candidates = validNodes
     .filter((node) => node.portPoints.length > 0)
     .map((node) => {
       const bounds = getBoundsFromNode(node)

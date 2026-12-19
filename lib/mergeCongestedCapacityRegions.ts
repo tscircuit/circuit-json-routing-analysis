@@ -37,9 +37,12 @@ const getConnectionNames = (node: RoutingCapacityNode): Set<string> =>
   new Set(
     node.portPoints
       .map(
-        (portPoint) => portPoint.rootConnectionName ?? portPoint.connectionName,
+        (portPoint) => portPoint.rootConnectionName || portPoint.connectionName,
       )
-      .filter((connectionName) => connectionName.length > 0),
+      .filter(
+        (connectionName): connectionName is string =>
+          typeof connectionName === "string" && connectionName.length > 0,
+      ),
   )
 
 const getSetSimilarity = (a: Set<string>, b: Set<string>): number => {

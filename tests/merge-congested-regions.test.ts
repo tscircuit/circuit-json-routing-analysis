@@ -151,3 +151,96 @@ test("uses component overlap to rank regions with equal failure scores", () => {
     overlapDepthMm: 2,
   })
 })
+
+test("falls back to connectionName when rootConnectionName is empty during merging and metrics", () => {
+  const largeNode: RoutingCapacityNode = {
+    capacityMeshNodeId: "large",
+    center: { x: 0, y: 0 },
+    width: 10,
+    height: 4,
+    availableZ: [0, 1],
+    portPoints: [
+      {
+        portPointId: "large_cramped",
+        x: 0,
+        y: 0,
+        z: 0,
+        connectionName: "shared-trace",
+        rootConnectionName: "",
+      },
+    ],
+  }
+  // Overlaps largeNode by 100% of its own area, but areaSimilarity is 0.4 (< 0.5),
+  // so merging depends on connection similarity via shared-trace.
+  const nestedNode: RoutingCapacityNode = {
+    capacityMeshNodeId: "nested",
+    center: { x: 0, y: 0 },
+    width: 4,
+    height: 4,
+    availableZ: [0, 1],
+    portPoints: [
+      {
+        portPointId: "nested_cramped",
+        x: 0,
+        y: 0,
+        z: 0,
+        connectionName: "shared-trace",
+        rootConnectionName: "",
+      },
+    ],
+  }
+
+  const regions = analyzeGlobalCapacityNodes([
+    largeNode,
+    nestedNode,
+  ]).getLineItems()
+
+  expect(regions).toHaveLength(1)
+  expect(regions[0]?.metrics).toMatchObject({
+    connectionCount: 1,
+    netCount: 1,
+  })
+})
+
+test("ignores malformed nodes without poisoning failure probabilities and avoids -0.0mm output", () => {
+  const validNode: RoutingCapacityNode = {
+    capacityMeshNodeId: "valid",
+    center: { x: 1.99, y: 0 },
+    width: 4,
+    height: 4,
+    availableZ: [0, 0],
+    portPoints: [
+      {
+        portPointId: "valid_cramped",
+        x: 1.99,
+        y: 0,
+        z: 0,
+        connectionName: "trace-valid",
+      },
+    ],
+  }
+  const malformedNode: RoutingCapacityNode = {
+    capacityMeshNodeId: "malformed",
+    center: { x: 0, y: 0 },
+    width: Number.NaN,
+    height: 4,
+    availableZ: [0],
+    portPoints: [
+      {
+        portPointId: "malformed_cramped",
+        x: 0,
+        y: 0,
+        z: 0,
+        connectionName: "trace-bad",
+      },
+    ],
+  }
+
+  const analysis = analyzeGlobalCapacityNodes([validNode, malformedNode])
+  const regions = analysis.getLineItems()
+
+  expect(regions).toHaveLength(1)
+  expect(regions[0]?.probabilityOfFailure).toBe("100%")
+  expect(analysis.getString()).toContain('left="0.0mm"')
+  expect(analysis.getString()).not.toContain("-0.0mm")
+})
