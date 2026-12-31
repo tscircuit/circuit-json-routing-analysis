@@ -1,6 +1,6 @@
 import { AutoroutingPipelineSolver } from "@tscircuit/capacity-autorouter"
-import type { CircuitJson } from "circuit-json"
 import { getSimpleRouteJsonFromCircuitJson } from "@tscircuit/core"
+import type { CircuitJson } from "circuit-json"
 
 export const solveForGlobalCapacityNodes = async (circuitJson: CircuitJson) => {
   const { simpleRouteJson } = getSimpleRouteJsonFromCircuitJson({
@@ -11,7 +11,28 @@ export const solveForGlobalCapacityNodes = async (circuitJson: CircuitJson) => {
     effort: 1,
   })
 
-  await solver.solveUntilPhase("highDensityRouteSolver")
+  const targetPhase = "highDensityRouteSolver"
+  while (
+    !solver.failed &&
+    !solver.solved &&
+    solver.getCurrentPhase() !== targetPhase
+  ) {
+    solver.step()
+  }
 
-  return solver.uniformPortDistributionSolver?.getOutput() ?? []
+  const phase = solver.getCurrentPhase()
+  if (solver.failed || phase !== targetPhase) {
+    throw new Error(
+      `Routing analysis stopped in ${phase}: ${solver.error ?? `expected to reach ${targetPhase}`}`,
+    )
+  }
+
+  const distributionSolver = solver.uniformPortDistributionSolver
+  if (!distributionSolver) {
+    throw new Error(
+      `Routing analysis has no port distribution output: ${solver.error ?? "uniformPortDistributionSolver is missing"}`,
+    )
+  }
+
+  return distributionSolver.getOutput()
 }
